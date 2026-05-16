@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: codesnip-db
+    environment:
+      POSTGRES_DB: codesnip
+      POSTGRES_USER: codesnip_user
+      POSTGRES_PASSWORD: codesnip_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codesnip_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API Server
+  backend:
+    build:
+      context: ..
+      dockerfile: backend.Dockerfile
+    container_name: codesnip-backend
+    environment:
+      DATABASE_URL: postgresql://codesnip_user:codesnip_dev_password@postgres:5432/codesnip
+      NODE_ENV: development
+      JWT_SECRET: dev_jwt_secret_key_12345678901234567890
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-your_client_id}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-your_client_secret}
+      FRONTEND_URL: http://localhost:3000
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../backend/src:/app/src
+    command: npm run dev
+
+  # Frontend React App
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend.Dockerfile
+    container_name: codesnip-frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:3001
+      REACT_APP_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-your_client_id}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ../frontend/src:/app/src
+    command: npm start
+
+volumes:
+  postgres_data:
